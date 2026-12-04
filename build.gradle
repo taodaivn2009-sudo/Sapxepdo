@@ -31,6 +31,10 @@ repositories {
 	maven {
 		url 'https://btw-community.github.io/btw-mvn/'
 	}
+	maven {
+		name = 'Fabric'
+		url = 'https://maven.fabricmc.net/'
+	}
 	mavenCentral() // For fastutil
 }
 
@@ -116,13 +120,17 @@ tasks.register('copyBtwJar', Copy) {
 	def depInter = dependencies.create("maven.modrinth:btwce:${project.btw_version}:intermediary")
 	def depDoc = dependencies.create("maven.modrinth:btwce:${project.btw_version}:javadoc")
 	def depMappings = dependencies.create("btw.community:mappings:1.0.3")
-	def config = configurations.detachedConfiguration(depInter, depDoc, depMappings)
+	def depRemapper = dependencies.create("net.fabricmc:tiny-remapper:0.8.6:fat")
+	def config = configurations.detachedConfiguration(depInter, depDoc, depMappings, depRemapper)
 	config.transitive = false
 
 	from config
 	into file("build_BTW/tmp/BTW_dev")
 
 	rename { String fileName ->
+		if (fileName.contains("tiny-remapper")) {
+			return "tiny-remapper-0.8.6-fat.jar"
+		}
 		if (fileName.contains("javadoc")) {
 			return "BTW-CE-Intermediary-javadoc.jar"
 		}

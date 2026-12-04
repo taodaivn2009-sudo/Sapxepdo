@@ -9,10 +9,12 @@ mkdir custom_mappings
 mkdir build_BTW\tmp\BTW_dev
 call gradlew.bat --no-daemon copyBtwJar
 echo Please wait...
+set REMAPPER_JAR=libs\tiny-remapper-0.8.6+local-fat.jar
+if not exist "%REMAPPER_JAR%" set REMAPPER_JAR=build_BTW\tmp\BTW_dev\tiny-remapper-0.8.6-fat.jar
 %SystemRoot%\System32\tar.exe -xf build_BTW/tmp/BTW_dev/BTW-CE-mappings.jar -C custom_mappings
 del "%userprofile%\.gradle\caches\fabric-loom\1.6.4\minecraft-merged-intermediary.jar"
-java -jar libs/tiny-remapper-0.8.6+local-fat.jar "%userprofile%/.gradle/caches/fabric-loom/1.6.4/minecraft-merged.jar" "%userprofile%/.gradle/caches/fabric-loom/1.6.4/minecraft-merged-intermediary.jar" "%userprofile%/.gradle/caches/fabric-loom/1.6.4/intermediary-v2.tiny" official intermediary >nul
-java -jar libs/tiny-remapper-0.8.6+local-fat.jar "build_BTW/tmp/BTW_dev/BTW-CE-Intermediary.jar" "build_BTW/BTW_dev/BTW-CE-Intermediary.jar" custom_mappings/mappings/mappings.tiny intermediary named "%userprofile%/.gradle/caches/fabric-loom/1.6.4/minecraft-merged-intermediary.jar" >nul
+java -jar "%REMAPPER_JAR%" "%userprofile%/.gradle/caches/fabric-loom/1.6.4/minecraft-merged.jar" "%userprofile%/.gradle/caches/fabric-loom/1.6.4/minecraft-merged-intermediary.jar" "%userprofile%/.gradle/caches/fabric-loom/1.6.4/intermediary-v2.tiny" official intermediary >nul
+java -jar "%REMAPPER_JAR%" "build_BTW/tmp/BTW_dev/BTW-CE-Intermediary.jar" "build_BTW/BTW_dev/BTW-CE-Intermediary.jar" custom_mappings/mappings/mappings.tiny intermediary named "%userprofile%/.gradle/caches/fabric-loom/1.6.4/minecraft-merged-intermediary.jar" >nul
 %SystemRoot%\System32\tar.exe -xf "%userprofile%/.gradle/caches/fabric-loom/minecraftMaven/net/minecraft/minecraft-merged/1.6.4-btw.community.mappings.1_6_4.%MAPPINGS_VERSION%-v2/minecraft-merged-1.6.4-btw.community.mappings.1_6_4.%MAPPINGS_VERSION%-v2.jar" -C build_BTW/BTW_dev
 %SystemRoot%\System32\tar.exe -xf "build_BTW/BTW_dev/BTW-CE-Intermediary.jar" -C build_BTW/BTW_dev
 del build_BTW\BTW_dev\BTW-CE-Intermediary.jar

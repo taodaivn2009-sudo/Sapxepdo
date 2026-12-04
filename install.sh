@@ -29,18 +29,27 @@ mkdir -p build_BTW/tmp/BTW_dev
 
 echo "Remapping BTW CE against MC 1.6.4..."
 
+REMAPPER_JAR="libs/tiny-remapper-0.8.6+local-fat.jar"
+if [ ! -f "$REMAPPER_JAR" ]; then
+    REMAPPER_JAR="build_BTW/tmp/BTW_dev/tiny-remapper-0.8.6-fat.jar"
+fi
+if [ ! -f "$REMAPPER_JAR" ]; then
+    echo "Downloading tiny-remapper from Fabric Maven..."
+    curl -fsSL "https://maven.fabricmc.net/net/fabricmc/tiny-remapper/0.8.6/tiny-remapper-0.8.6-fat.jar" -o "$REMAPPER_JAR"
+fi
+
 unzip -oq build_BTW/tmp/BTW_dev/BTW-CE-mappings.jar -d custom_mappings
 
 GRADLE_HOME_DIR="${GRADLE_USER_HOME:-$HOME/.gradle}"
 rm -f "$GRADLE_HOME_DIR/caches/fabric-loom/1.6.4/minecraft-merged-intermediary.jar"
 
-java -jar libs/tiny-remapper-0.8.6+local-fat.jar \
+java -jar "$REMAPPER_JAR" \
     "$GRADLE_HOME_DIR/caches/fabric-loom/1.6.4/minecraft-merged.jar" \
     "$GRADLE_HOME_DIR/caches/fabric-loom/1.6.4/minecraft-merged-intermediary.jar" \
     "$GRADLE_HOME_DIR/caches/fabric-loom/1.6.4/intermediary-v2.tiny" \
     official intermediary > /dev/null
 
-java -jar libs/tiny-remapper-0.8.6+local-fat.jar \
+java -jar "$REMAPPER_JAR" \
     "build_BTW/tmp/BTW_dev/BTW-CE-Intermediary.jar" \
     "build_BTW/tmp/BTW_dev/BTW-CE-Named.jar" \
     custom_mappings/mappings/mappings.tiny \
