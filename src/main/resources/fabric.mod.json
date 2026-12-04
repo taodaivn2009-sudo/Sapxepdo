@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "${mod_id}",
+  "version": "${version}+BTW-${btw_version}",
+  "name": "${name}",
+  "description": "Client-side inventory sorting, stack merging, quick transfer, and slot locking for Minecraft 1.6.4 with Better Than Wolves CE 3.1.1.",
+  "authors": [
+    "BTW Inventory Profiles Contributors"
+  ],
+  "contact": {
+    "homepage": "https://github.com/BTW-Community",
+    "sources": "https://github.com/BTW-Community"
+  },
+  "license": "MIT",
+  "icon": "assets/btwipn/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "btw.community.btwipn.BtwIpnClientMod"
+    ]
+  },
+  "mixins": [
+    "btwipn.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.14.19",
+    "minecraft": "${minecraft_version}",
+    "btw": ">=${btw_version}"
+  }
+}
