@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "id": "${mod_id}",
-  "version": "${version}+BTW-${btw_version}",
+  "version": "${version}",
   "name": "${name}",
-  "description": "Client-side inventory sorting, stack merging, quick transfer, and slot locking for Minecraft 1.6.4 with Better Than Wolves CE 3.1.1.",
+  "description": "Client-side inventory sorting, stack merging, quick transfer, slot locking, and server-safe Auto-Refill for Minecraft 1.6.4 with Better Than Wolves CE 3.1.1.",
   "authors": [
     "BTW Inventory Profiles Contributors"
   ],

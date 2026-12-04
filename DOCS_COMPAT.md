@@ -139,3 +139,52 @@ Khảo sát từ template chính thức `BTW-Community/BTW-gradle-fabric-example
 ### D. Khối BTW KHÔNG có GUI Container (xác minh từ `BTWContainers` & `btw.block`)
 - **Wicker Basket (`WickerBasketBlock` / `WickerBasketTileEntity`)**: Không mở GUI `Container` (chứa trực tiếp 1 stack trên thế giới bằng thao tác chuột phải). Kho dạng giỏ có GUI trong BTW CE 3.1.1 là **Hamper (`HamperContainer`)**.
 - **Mill Stone (`MillstoneBlock` / `MillstoneTileEntity`)**: Không có GUI `Container` (nạp/lấy nguyên liệu trực tiếp bằng chuột phải).
+
+---
+
+## 4. Khảo sát bổ sung cho Auto-Refill (MC 1.6.4 + BTW CE 3.1.1)
+
+### A. Xác minh toàn bộ `mode` của `Container.slotClick` / `PlayerControllerMP.windowClick`
+Xác minh từ bytecode `net.minecraft.src.Container.slotClick(int slotId, int clickedButton, int mode, EntityPlayer player)`:
+- `mode = 0, button = 0 / 1`: Click trái / phải thông thường qua con trỏ chuột.
+- `mode = 1, button = 0`: Shift-click Quick Move (`transferStackInSlot`).
+- **`mode = 2, button = 0..8` (Hotbar Number-Key Swap — bytecode offset `1305..1713`):**
+  - Hoán đổi **trực tiếp, nguyên tử (1 packet `Packet102WindowClick` duy nhất)** giữa `inventorySlots.get(slotId)` và ô hotbar `inventory.mainInventory[button]` mà **không đi qua con trỏ chuột**.
+  - Với `player.inventoryContainer` (`windowId = 0`), các ô túi chính có `slotNumber = 9..35` (`slot.inventory == player.inventory`, `slot.isItemValid(...) == true`).
+  - Khi hotbar trống (`null`), `mode = 2` chuyển thẳng toàn bộ stack từ `slotId` vào hotbar (`slotId` thành `null`).
+  - Khi hotbar chứa vỏ rỗng (`bowlEmpty`, `bucketEmpty`, `glassBottle`), bytecode offset `1574..1606` hoán đổi sạch vỏ rỗng vào `slotId` và đưa vật phẩm thay thế ra hotbar — **không bao giờ làm rơi vỏ rỗng ra đất**.
+- `mode = 3`: Creative middle-click clone.
+- `mode = 4`: Ném vật phẩm (`Q` / `Ctrl+Q` trong GUI).
+- `mode = 5`: Kéo chia stack (`quickcraft`, bytecode offset `10..505`).
+- `mode = 6`: Double-click gom stack (`offset 1892..2196`).
+
+### B. Hook phát hiện hành động & Chống kích hoạt nhầm
+- **`EntityClientPlayerMP.dropOneItem(boolean)`** (`(Z)Lnet/minecraft/src/EntityItem;`):
+  - Xác minh tại `Minecraft.runTick` (offset `1731`) rằng phím ném đồ `Q` / `Ctrl+Q` ngoài GUI gọi thẳng `thePlayer.dropOneItem(GuiScreen.isCtrlKeyDown())`.
+  - Mixin tiêm `@At("HEAD")` vào `EntityClientPlayerMP.dropOneItem` để gắn cờ chặn Auto-Refill ngay trước khi `Packet14BlockDig` gửi lên server.
+- **Trạng thái người chơi xác minh từ `Entity` / `EntityLivingBase` / `EntityPlayer` / `EntityPlayerSP`:**
+  - `EntityPlayer.inventoryContainer` (`windowId = 0`), `EntityPlayer.openContainer`
+  - `InventoryPlayer.currentItem` (`I`, `0..8`), `InventoryPlayer.getItemStack()` (`()Lnet/minecraft/src/ItemStack;`)
+  - `Entity.isDead` (`Z`), `Entity.dimension` (`I`), `EntityLivingBase.deathTime` (`I`), `EntityLivingBase.getHealth()` (`()F`)
+  - `EntityPlayerSP.addChatMessage(String)` (`(Ljava/lang/String;)V`) — thông báo cục bộ trên chat phía client (không gửi packet lên server).
+
+### C. Phân nhóm Công cụ / Vũ khí thực tế của BTW CE 3.1.1
+**Lưu ý quan trọng:** BTW CE 3.1.1 xây dựng cây lớp công cụ riêng **`api.item.items.ToolItem extends net.minecraft.src.Item`** (KHÔNG kế thừa `net.minecraft.src.ItemTool`!). Nếu chỉ kiểm tra `ItemPickaxe`/`ItemAxe` của vanilla sẽ bỏ sót công cụ BTW.
+- **Nhóm Cuốc (`PICKAXE`):** `api.item.items.PickaxeItem` (gồm `PickaxeItemSteel`, `MattockItem`) và `net.minecraft.src.ItemPickaxe`.
+- **Nhóm Rìu (`AXE`):** `api.item.items.AxeItem` (gồm `AxeItemSteel`, `BattleAxeItem`) và `net.minecraft.src.ItemAxe`.
+- **Nhóm Xẻng (`SHOVEL`):** `api.item.items.ShovelItem` (gồm `ShovelItemSteel`, `ShovelItemStone`) và `net.minecraft.src.ItemSpade`.
+- **Nhóm Cuốc đất (`HOE`):** `api.item.items.HoeItem` (gồm `HoeItemSteel`) và `net.minecraft.src.ItemHoe`.
+- **Nhóm Kiếm (`SWORD`):** `net.minecraft.src.ItemSword` (gồm `api.item.items.SwordItem`, `SwordItemSteel`).
+- **Nhóm Đục (`CHISEL`):** `btw.item.items.ChiselItem` (`ChiselItemWood`, `ChiselItemStone`, `ChiselItemIron`, `ChiselItemDiamond`).
+- **Nhóm Chùy (`CLUB`):** `btw.item.items.ClubItem` (`ClubItemWood`, `boneClub`).
+- **Nhóm Kéo (`SHEARS`):** `net.minecraft.src.ItemShears` (gồm `ShearsItemDiamond`).
+- **Nhóm Cung (`BOW`):** `net.minecraft.src.ItemBow` (gồm `CompositeBowItem`).
+- **Nhóm Đánh lửa (`FIRE_STARTER`):** `api.item.items.FireStarterItem` (gồm `FlintAndSteelItem`, `firePlough`, `bowDrill`).
+- **Lưu ý:** *Saw* trong BTW CE 3.1.1 là **Block cơ khí** (`SawBlock`), không phải công cụ cầm tay.
+
+### D. Vật phẩm vỏ rỗng đặc thù sau khi tiêu thụ (MC 1.6.4 + BTW CE 3.1.1)
+Xác minh từ bytecode `onEaten` / `onItemRightClick`:
+- `ItemSoup`, `btw.item.items.SoupItem`, `btw.item.items.MushroomSoupItem` (Chicken Soup, Hearty Stew, Mushroom Stew) -> trả về **`Item.bowlEmpty`**.
+- `ItemBucket` (khác `bucketEmpty`), `ItemBucketMilk`, `btw.item.items.BucketItemFull`, `btw.item.items.BucketItemDrinkable` (Water/Lava/Milk/Milk Chocolate/Cement Bucket) -> trả về **`Item.bucketEmpty`**.
+- `ItemPotion` -> trả về **`Item.glassBottle`**.
+

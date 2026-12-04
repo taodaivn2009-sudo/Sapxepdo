@@ -6,7 +6,8 @@
   "mixins": [],
   "client": [
     "MinecraftTickMixin",
-    "GuiContainerMixin"
+    "GuiContainerMixin",
+    "EntityClientPlayerMPMixin"
   ],
   "injectors": {
     "defaultRequire": 1

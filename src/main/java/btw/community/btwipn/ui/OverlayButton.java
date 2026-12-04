@@ -10,6 +10,7 @@ public final class OverlayButton {
     public enum ActionType {
         SORT_PLAYER,
         TOGGLE_LOCK_MODE,
+        TOGGLE_AUTO_REFILL,
         SORT_CONTAINER,
         MOVE_MATCHING_TO_CONTAINER,
         MOVE_ALL_TO_CONTAINER,

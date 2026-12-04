@@ -1,0 +1,185 @@
+name: Build & Auto Release (BTW Inventory Profiles)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - 'v*'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository (full history for tags & changelog)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'gradle'
+
+      - name: Ensure zip and unzip are available
+        run: |
+          if ! command -v zip >/dev/null 2>&1 || ! command -v unzip >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y zip unzip
+          fi
+
+      - name: Read version metadata from gradle.properties
+        id: meta
+        run: |
+          set -euo pipefail
+          read_prop() {
+            grep -E "^[[:space:]]*$1[[:space:]]*=" gradle.properties | head -n 1 | cut -d'=' -f2- | tr -d '[:space:]'
+          }
+          MOD_ID=$(read_prop mod_id)
+          MOD_VERSION=$(read_prop mod_version)
+          BTW_VERSION=$(read_prop btw_version)
+          MC_VERSION=$(read_prop minecraft_version)
+
+          if [ -z "$MOD_ID" ] || [ -z "$MOD_VERSION" ]; then
+            echo "Error: mod_id or mod_version missing in gradle.properties" >&2
+            exit 1
+          fi
+
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="v${MOD_VERSION}"
+          fi
+
+          echo "mod_id=${MOD_ID}" >> "$GITHUB_OUTPUT"
+          echo "mod_version=${MOD_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "btw_version=${BTW_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "mc_version=${MC_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release metadata: ${MOD_ID} ${MOD_VERSION} (tag=${TAG}, BTW=${BTW_VERSION}, MC=${MC_VERSION})"
+
+      - name: Grant execute permission to scripts
+        run: chmod +x install.sh gradlew
+
+      - name: Prepare BTW CE 3.1.1 dev workspace
+        run: ./install.sh
+
+      - name: Build remapped mod JAR
+        run: ./gradlew --no-daemon build
+
+      - name: Verify remapped JAR and non-empty Mixin refmap
+        id: verify
+        run: |
+          set -euo pipefail
+          JAR_FILE=$(find build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-dev.jar' | head -n 1)
+          if [ -z "$JAR_FILE" ] || [ ! -f "$JAR_FILE" ]; then
+            echo "Error: Remapped output JAR not found in build/libs/" >&2
+            exit 1
+          fi
+          echo "Built JAR: $JAR_FILE"
+
+          unzip -l "$JAR_FILE" | grep -q "fabric.mod.json"
+          unzip -l "$JAR_FILE" | grep -q "btwipn.mixins.json"
+
+          REFMAP=$(unzip -Z1 "$JAR_FILE" | grep -E 'refmap\.json$' | head -n 1 || true)
+          if [ -z "$REFMAP" ]; then
+            echo "Error: Missing *.refmap.json in $JAR_FILE" >&2
+            exit 1
+          fi
+
+          REFMAP_CONTENT=$(unzip -p "$JAR_FILE" "$REFMAP")
+          echo "Verified refmap: $REFMAP"
+          echo "$REFMAP_CONTENT"
+
+          # Fail if refmap has no mappings entries
+          if ! echo "$REFMAP_CONTENT" | grep -q "method_"; then
+            echo "Error: Refmap appears empty or missing Intermediary method mappings!" >&2
+            exit 1
+          fi
+
+          echo "jar_path=${JAR_FILE}" >> "$GITHUB_OUTPUT"
+          echo "jar_name=$(basename "$JAR_FILE")" >> "$GITHUB_OUTPUT"
+
+      - name: Upload ready-to-use JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.mod_id }}-${{ steps.meta.outputs.mod_version }}-jar
+          path: ${{ steps.verify.outputs.jar_path }}
+          if-no-files-found: error
+
+      - name: Check release eligibility & create versioned GitHub Release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          MOD_VERSION: ${{ steps.meta.outputs.mod_version }}
+          BTW_VERSION: ${{ steps.meta.outputs.btw_version }}
+          MC_VERSION: ${{ steps.meta.outputs.mc_version }}
+          JAR_PATH: ${{ steps.verify.outputs.jar_path }}
+          JAR_NAME: ${{ steps.verify.outputs.jar_name }}
+        run: |
+          set -euo pipefail
+
+          # Check if a GitHub Release already exists for this tag
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release ${TAG} already exists. Skipping release creation."
+            echo "Tip: Increment mod_version in gradle.properties to publish a new version."
+            exit 0
+          fi
+
+          # On branch push / workflow_dispatch, avoid creating duplicate releases if tag already exists on remote
+          if [[ "${GITHUB_REF}" != refs/tags/v* ]]; then
+            if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+              echo "Tag ${TAG} already exists on remote. Skipping release creation."
+              echo "Tip: Increment mod_version in gradle.properties (currently ${MOD_VERSION}) to create a new Release."
+              exit 0
+            fi
+
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" -m "Release ${TAG} (MC ${MC_VERSION} / BTW CE ${BTW_VERSION})"
+            git push origin "$TAG"
+          fi
+
+          # Collect changelog from previous tag (if any) to HEAD
+          PREV_TAG=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)
+          if [ -n "$PREV_TAG" ]; then
+            CHANGELOG=$(git log "${PREV_TAG}..HEAD" --pretty=format:"- %s (%h)" --no-merges)
+            COMPARE_RANGE="${PREV_TAG}...${TAG}"
+          else
+            CHANGELOG=$(git log -n 20 --pretty=format:"- %s (%h)" --no-merges)
+            COMPARE_RANGE="Initial release"
+          fi
+          if [ -z "$CHANGELOG" ]; then
+            CHANGELOG="- Release ${TAG}"
+          fi
+
+          cat <<EOF > release_notes.md
+          ## ${TAG} (MC ${MC_VERSION} / BTW CE ${BTW_VERSION})
+
+          ### Yêu cầu cài đặt
+          - **Môi trường:** Thuần Client-Side (không cần cài trên Dedicated Server)
+          - **Minecraft:** \`${MC_VERSION}\`
+          - **Mod Loader:** Legacy Fabric Loader (\`>= 0.14.19\`)
+          - **Better Than Wolves CE:** \`${BTW_VERSION}\`
+          - **Java Runtime:** Java \`17\`
+          - **File tải về:** \`${JAR_NAME}\` (chép trực tiếp vào thư mục \`mods/\`)
+
+          ### Thay đổi (${COMPARE_RANGE})
+          ${CHANGELOG}
+          EOF
+
+          gh release create "$TAG" "$JAR_PATH" \
+            --title "${TAG} (MC ${MC_VERSION} / BTW CE ${BTW_VERSION})" \
+            --notes-file release_notes.md
+
+          rm -f release_notes.md
+          echo "Successfully published GitHub Release ${TAG} with ${JAR_NAME}!"

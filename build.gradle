@@ -11,8 +11,8 @@ plugins {
 	id 'fabric-loom' version "1.4-SNAPSHOT"
 }
 
-archivesBaseName = project.archives_base_name
-version = "${project.mod_version}+BTW-${project.btw_version}"
+archivesBaseName = project.mod_id
+version = "${project.mod_version}-btw${project.btw_version}-mc${project.minecraft_version}"
 group = project.maven_group
 
 repositories {

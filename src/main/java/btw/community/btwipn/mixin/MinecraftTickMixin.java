@@ -15,6 +15,8 @@ public abstract class MinecraftTickMixin {
 
     @Inject(method = "runTick", at = @At("TAIL"))
     private void btwipn$onClientTick(CallbackInfo ci) {
-        BtwIpnClientMod.getQueue().onClientTick((Minecraft) (Object) this);
+        Minecraft mc = (Minecraft) (Object) this;
+        BtwIpnClientMod.getQueue().onClientTick(mc);
+        BtwIpnClientMod.getAutoRefill().onClientTick(mc);
     }
 }

@@ -44,6 +44,7 @@ public final class InventoryOverlayController {
     public static void onGuiClosed() {
         lockEditMode = false;
         BtwIpnClientMod.getQueue().cancel();
+        BtwIpnClientMod.getAutoRefill().onGuiClosed();
     }
 
     /**
@@ -109,6 +110,23 @@ public final class InventoryOverlayController {
                 Arrays.asList(
                         lockEditMode ? "Ch\u1EBF \u0111\u1ED9 kh\u00F3a \u00F4: \u00A7eB\u1EACT" : "Kh\u00F3a / M\u1EDF kh\u00F3a \u00F4 \u0111\u1ED3",
                         "\u00A77Ho\u1EB7c gi\u1EEF Alt + Click v\u00E0o \u00F4 t\u00FAi \u0111\u1ED3"
+                )
+        ));
+
+        px -= (BUTTON_SIZE + BUTTON_GAP);
+        boolean autoRefillOn = config.isAutoRefillEnabled();
+        buttons.add(new OverlayButton(
+                OverlayButton.ActionType.TOGGLE_AUTO_REFILL,
+                px,
+                playerRowY,
+                BUTTON_SIZE,
+                BUTTON_SIZE,
+                autoRefillOn,
+                Arrays.asList(
+                        autoRefillOn
+                                ? "T\u1EF1 n\u1EA1p \u0111\u1ED3 (Auto-Refill): \u00A7aB\u1EACT"
+                                : "T\u1EF1 n\u1EA1p \u0111\u1ED3 (Auto-Refill): \u00A7cT\u1EAET",
+                        "\u00A77Ph\u00EDm t\u1EAFt ngo\u00E0i GUI: Alt + R"
                 )
         ));
 
@@ -334,6 +352,10 @@ public final class InventoryOverlayController {
                 lockEditMode = !lockEditMode;
                 break;
 
+            case TOGGLE_AUTO_REFILL:
+                BtwIpnClientMod.getAutoRefill().toggleWithChatNotification(mc);
+                break;
+
             case SORT_PLAYER: {
                 if (queue.isRunning() || playerInv.getItemStack() != null) {
                     return;
@@ -438,10 +460,11 @@ public final class InventoryOverlayController {
         int h = btn.getHeight();
         boolean active = btn.isActive();
 
-        int bg = active ? 0xFF6B5320 : (hovered ? 0xFF9EA2AB : 0xFF8B8B8B);
-        int topEdge = active ? 0xFFE6B84C : (hovered ? 0xFFFFFFFF : 0xFFC6C6C6);
-        int bottomEdge = active ? 0xFF3D2E0E : 0xFF555555;
-        int iconColor = active ? 0xFFFFE082 : (hovered ? 0xFFFFFFFF : 0xFF2B2B2B);
+        boolean isGreenActive = active && btn.getType() == OverlayButton.ActionType.TOGGLE_AUTO_REFILL;
+        int bg = isGreenActive ? 0xFF285936 : (active ? 0xFF6B5320 : (hovered ? 0xFF9EA2AB : 0xFF8B8B8B));
+        int topEdge = isGreenActive ? 0xFF5CE07E : (active ? 0xFFE6B84C : (hovered ? 0xFFFFFFFF : 0xFFC6C6C6));
+        int bottomEdge = isGreenActive ? 0xFF14331D : (active ? 0xFF3D2E0E : 0xFF555555);
+        int iconColor = isGreenActive ? 0xFFA7F3BC : (active ? 0xFFFFE082 : (hovered ? 0xFFFFFFFF : 0xFF2B2B2B));
 
         // Classic Minecraft 3D bevel button
         Gui.drawRect(x, y, x + w, y + h, bg);
@@ -465,6 +488,16 @@ public final class InventoryOverlayController {
                 Gui.drawRect(x + 4, y + 3, x + 5, y + 5, iconColor);
                 Gui.drawRect(x + 6, y + 3, x + 7, y + 5, iconColor);
                 Gui.drawRect(x + 3, y + 5, x + 8, y + 9, iconColor);
+                break;
+
+            case TOGGLE_AUTO_REFILL:
+                // Circular refill loop icon
+                Gui.drawRect(x + 3, y + 2, x + 8, y + 3, iconColor);
+                Gui.drawRect(x + 7, y + 3, x + 9, y + 4, iconColor);
+                Gui.drawRect(x + 2, y + 3, x + 3, y + 6, iconColor);
+                Gui.drawRect(x + 8, y + 5, x + 9, y + 8, iconColor);
+                Gui.drawRect(x + 3, y + 8, x + 8, y + 9, iconColor);
+                Gui.drawRect(x + 2, y + 7, x + 4, y + 8, iconColor);
                 break;
 
             case MOVE_MATCHING_TO_CONTAINER:
